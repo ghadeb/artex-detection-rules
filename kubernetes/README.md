@@ -1,5 +1,7 @@
 # ARTEX: detection on Kubernetes (Rancher/RKE2)
 
+> ⚠️ **Use at your own risk.** No warranty and no guarantee of detection. Test in a non-production environment first. See [DISCLAIMER.md](../DISCLAIMER.md).
+
 Nothing here has been executed on a cluster. Apply in this order; each step is independent and reversible.
 
 ## 1. Falco rules (runtime detection)

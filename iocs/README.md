@@ -1,5 +1,7 @@
 # IOCs: single source of truth
 
+> ⚠️ **Use at your own risk.** No warranty and no guarantee of detection. Test in a non-production environment first. See [DISCLAIMER.md](../DISCLAIMER.md).
+
 | File | Content |
 |---|---|
 | `ips.txt` | IPs from the FBI advisory (I-120526-PSA). **Empty**: fill in from the official advisory |

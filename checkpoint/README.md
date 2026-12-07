@@ -1,5 +1,7 @@
 # ARTEX: detection on Check Point R82 (Maestro)
 
+> ⚠️ **Use at your own risk.** No warranty and no guarantee of detection. Test in a non-production environment first. See [DISCLAIMER.md](../DISCLAIMER.md).
+
 Nothing here has been executed. These are procedures to review and apply in an authorised window.
 Order: 1 → 5. Each step starts in **Detect/Notify** mode and moves to blocking only after the
 alert volume has been reviewed.

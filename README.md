@@ -1,5 +1,7 @@
 # ARTEX: multi-platform detection rules
 
+> ⚠️ **Use at your own risk.** Provided "as is", without warranty of any kind. Not validated against live ARTEX traffic. Test in a non-production environment and apply only with authorisation. See [DISCLAIMER.md](DISCLAIMER.md).
+
 Rules, IOCs and procedures to detect the ARTEX attack framework. Sources: the FBI FLASH alert (13/11/2026),
 FBI public service announcement I-120526-PSA (05/12/2026), Microsoft's guidance (25/11/2026), CrowdStrike (VAPOR PANDA) and NebuSec (ArtexPot).
 
@@ -54,8 +56,14 @@ Requirements: `apt install suricata snort` and `pip install scapy pyyaml`.
 
 ## Caveats
 
+- **Use at your own risk** — see [DISCLAIMER.md](DISCLAIMER.md). No warranty, no guarantee of detection, no liability.
+
 - User-agents and IPs are easy to change. Behavioural detections last longest.
 - The domains in `iocs/domains.txt` are legitimate dual-use services: block server egress only.
 - No rule from this repository has been applied in production.
+
+## License
+
+Released under the [MIT License](LICENSE). Copyright (c) 2026 Nelson Neves. See also [DISCLAIMER.md](DISCLAIMER.md).
 
 Author: Nelson Neves (nneves@takesignal.com) | Updated 7 December 2026

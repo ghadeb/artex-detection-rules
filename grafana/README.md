@@ -1,5 +1,7 @@
 # ARTEX: Grafana, Loki and Alloy
 
+> ⚠️ **Use at your own risk.** No warranty and no guarantee of detection. Test in a non-production environment first. See [DISCLAIMER.md](../DISCLAIMER.md).
+
 | File | Content |
 |---|---|
 | `loki-rules-artex.yaml` | 8 alerts: ingress, Check Point, Falco and Kubernetes audit |

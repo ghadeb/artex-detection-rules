@@ -1,5 +1,7 @@
 # ARTEX: Suricata 7
 
+> ⚠️ **Use at your own risk.** No warranty and no guarantee of detection. Test in a non-production environment first. See [DISCLAIMER.md](../DISCLAIMER.md).
+
 | File | Content |
 |---|---|
 | `artex.rules` | Behaviour (SID 9100101–9100107) |

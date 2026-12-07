@@ -1,5 +1,7 @@
 # ARTEX: FortiGate (FortiOS 7.x)
 
+> ⚠️ **Use at your own risk.** No warranty and no guarantee of detection. Test in a non-production environment first. See [DISCLAIMER.md](../DISCLAIMER.md).
+
 | File | Content |
 |---|---|
 | `artex-fortios.conf` | Custom IPS signatures, IPS sensor, external resources, FBI IP policy and DNS filter profile |

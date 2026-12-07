@@ -1,5 +1,7 @@
 # ARTEX: Cisco
 
+> ⚠️ **Use at your own risk.** No warranty and no guarantee of detection. Test in a non-production environment first. See [DISCLAIMER.md](../DISCLAIMER.md).
+
 | Folder | Platform | Files |
 |---|---|---|
 | `asa/` | Cisco ASA 9.x | `artex-asa.cfg` (HTTP inspection, ACLs, threat-detection) and `artex-iocs.cfg` (generated: object-groups) |

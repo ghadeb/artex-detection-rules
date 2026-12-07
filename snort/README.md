@@ -1,5 +1,7 @@
 # ARTEX: Snort 2.9 and Snort 3
 
+> ⚠️ **Use at your own risk.** No warranty and no guarantee of detection. Test in a non-production environment first. See [DISCLAIMER.md](../DISCLAIMER.md).
+
 | Folder | Files | SIDs |
 |---|---|---|
 | `snort2/` | `artex.rules`, `artex-iocs.rules` (generated) | 9100201–9100207, 9100500+, 9101000+ |
