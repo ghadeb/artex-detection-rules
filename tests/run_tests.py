@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Simulação: corre as regras de rede sobre os pcaps sintéticos e confirma o que dispara.
+"""Simulation: runs the network rules over the synthetic pcaps and checks what fires.
 
-Requisitos: suricata (7.x), snort (2.9.x), scapy.  Uso, na raiz do repositório:
+Requirements: suricata (7.x), snort (2.9.x), scapy, pyyaml.  Usage, from the repository root:
     python3 tests/run_tests.py
-Engines reais: Suricata (suricata/), Snort 2.9 (snort/snort2/ e checkpoint/, mesma sintaxe).
-Simulação lógica em Python (sem o motor do fabricante): padrões Cisco ASA e FortiGate,
-regras Loki (limiares) e a ligação entre o output do Falco e as regex do Loki.
+Real engines: Suricata (suricata/), Snort 2.9 (snort/snort2/ and checkpoint/, same syntax).
+Logic simulation in Python (without the vendor engine): Cisco ASA and FortiGate patterns,
+Loki rules (thresholds) and the link between Falco output and the Loki regexes.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WORK = Path(tempfile.mkdtemp(prefix="artex-tests-"))
 PCAPS = WORK / "pcaps"
 GEN = WORK / "gen"
-results: list[tuple[str, str, bool, str]] = []  # (motor, cenário, ok, detalhe)
+results: list[tuple[str, str, bool, str]] = []  # (engine, scenario, ok, detail)
 
 EXPECT_SURICATA = {
     "01_ua_artex": {9100101}, "02_ua_norma": {9100102}, "03_burst_4xx": {9100103},
@@ -65,7 +65,7 @@ def sh(cmd: list[str], **kw) -> subprocess.CompletedProcess:
 
 def record(engine, scen, expected, got):
     ok = expected == got
-    detail = f"esperado {sorted(expected) or '-'}, obtido {sorted(got) or '-'}"
+    detail = f"expected {sorted(expected) or '-'}, got {sorted(got) or '-'}"
     results.append((engine, scen, ok, detail))
 
 
@@ -81,7 +81,7 @@ def run_suricata():
     rules = WORK / "suricata.rules"
     rules.write_text((ROOT / "suricata/artex.rules").read_text() + (GEN / "suricata/artex-iocs.rules").read_text())
     t = sh(["suricata", "-T", "-S", str(rules), "--set", "vars.address-groups.DC_SERVERS=[10.0.0.5]", "-l", str(WORK)])
-    results.append(("suricata", "carregar regras (-T)", t.returncode == 0, (t.stderr or t.stdout).strip().splitlines()[-1] if t.returncode else "todas as regras carregadas"))
+    results.append(("suricata", "load rules (-T)", t.returncode == 0, (t.stderr or t.stdout).strip().splitlines()[-1] if t.returncode else "all rules loaded"))
     for pcap in sorted(PCAPS.glob("*.pcap")):
         log = WORK / f"sur_{pcap.stem}"
         log.mkdir()
@@ -105,7 +105,7 @@ def run_snort2():
     conf = WORK / "snort.conf"
     conf.write_text(SNORT_CONF.replace("{rules}", str(rules)))
     t = sh(["snort", "-T", "-q", "-c", str(conf)])
-    results.append(("snort2", "carregar regras (-T)", t.returncode == 0, "todas as regras carregadas" if t.returncode == 0 else t.stderr.strip().splitlines()[-1]))
+    results.append(("snort2", "load rules (-T)", t.returncode == 0, "all rules loaded" if t.returncode == 0 else t.stderr.strip().splitlines()[-1]))
     for pcap in sorted(PCAPS.glob("*.pcap")):
         r = sh(["snort", "-q", "-c", str(conf), "-r", str(pcap), "-A", "console", "-k", "none"])
         got = {int(m) for m in re.findall(r"\[1:(\d+):\d+\]", r.stdout)}
@@ -113,31 +113,31 @@ def run_snort2():
 
 
 def run_logic():
-    """Padrões de fabricantes sem motor disponível: avaliação lógica dos mesmos padrões."""
+    """Vendor patterns with no engine available: logical evaluation of the same patterns."""
     ua_cases = {"artex-auth-pentest": True, "artex-enrich/1.0": True, "ARTEX-Enrich/2": True,
                 "norma/0.3": True, "Mozilla/5.0 (compatible; nartex-crawler/1.0)": False,
                 "Mozilla/5.0 Chrome/131": False, "normal-agent/1.0": False}
-    # Cisco ASA: as regex do artex-asa.cfg (sintaxe ASA traduzida para Python, que é equivalente aqui)
+    # Cisco ASA: the regexes from artex-asa.cfg (ASA syntax evaluated with Python re, equivalent here)
     asa = (ROOT / "cisco/asa/artex-asa.cfg").read_text()
     pats = [re.compile(p) for p in re.findall(r'^regex ARTEX_\S+ "(.+)"$', asa, re.M)]
     for ua, want in ua_cases.items():
         got = any(p.search(ua) for p in pats)
-        results.append(("cisco-asa (lógica)", f"UA {ua!r}", got == want, f"esperado {want}, obtido {got}"))
-    # FortiGate: --pattern com --context header --no_case = substring sem maiúsculas no bloco de cabeçalhos
+        results.append(("cisco-asa (logic)", f"UA {ua!r}", got == want, f"expected {want}, got {got}"))
+    # FortiGate: --pattern with --context header --no_case = case-insensitive substring in the header block
     forti = (ROOT / "fortigate/artex-fortios.conf").read_text()
     fpats = [p.replace('\\"', "").lower() for p in re.findall(r'--pattern \\"(User-Agent: [^\\]+)\\"', forti)]
     for ua, want in ua_cases.items():
         headers = f"Host: x\r\nUser-Agent: {ua}\r\n".lower()
         got = any(p in headers for p in fpats)
-        results.append(("fortigate (lógica)", f"UA {ua!r}", got == want, f"esperado {want}, obtido {got}"))
+        results.append(("fortigate (logic)", f"UA {ua!r}", got == want, f"expected {want}, got {got}"))
 
 
 def run_loki_falco_logic():
-    """Confirma que o output das regras Falco é lido pelas regex dos alertas Loki e simula os limiares."""
+    """Checks that Falco rule output is parsed by the Loki alert regexes and simulates the thresholds."""
     import yaml
     falco = yaml.safe_load((ROOT / "kubernetes/falco-artex-rules.yaml").read_text())
     outputs = {r["rule"].split()[0]: r["output"] for r in falco if "rule" in r}
-    sample = {"%proc.pname": "php-fpm8.2", "%proc.name": "sh", "%k8s.ns.name": "loja", "%k8s.pod.name": "web-7d9f",
+    sample = {"%proc.pname": "php-fpm8.2", "%proc.name": "sh", "%k8s.ns.name": "shop", "%k8s.pod.name": "web-7d9f",
               "%proc.cmdline": "sh -c id", "%container.image.repository": "nginx", "%fd.name": "/etc/shadow",
               "%proc.aname[2]": "php-fpm8.2", "%fd.sip.name": "a1.webhook.site", "%fd.sip": "203.0.113.60", "%fd.sport": "443"}
 
@@ -148,45 +148,45 @@ def run_loki_falco_logic():
             s = s.replace(k, vals[k])
         return s
 
-    # K8S-01: >=10 comandos distintos em 5 min por pod (regex de loki-rules-artex.yaml)
+    # K8S-01: >=10 distinct commands in 5 min per pod (regex from loki-rules-artex.yaml)
     rx01 = re.compile(r"pod=(?P<pod>\S+) cmd=(?P<cmd>.*) img=")
     lines = [render(outputs["ARTEX-K8S-01"], **{"%proc.cmdline": f"sh -c cmd{i}"}) for i in range(12)]
     cmds = {m.group("cmd") for m in map(rx01.search, lines) if m and m.group("pod") == "web-7d9f"}
-    results.append(("loki+falco (lógica)", "K8S-01 rajada 12 cmds -> ArtexShellRajadaPod", len(cmds) >= 10, f"{len(cmds)} comandos distintos extraídos"))
+    results.append(("loki+falco (logic)", "K8S-01 burst of 12 cmds -> ArtexShellBurstPod", len(cmds) >= 10, f"{len(cmds)} distinct commands extracted"))
     lines = [render(outputs["ARTEX-K8S-01"], **{"%proc.cmdline": f"sh -c cmd{i % 3}"}) for i in range(12)]
     cmds = {m.group("cmd") for m in map(rx01.search, lines) if m}
-    results.append(("loki+falco (lógica)", "K8S-01 3 cmds repetidos -> sem alerta", len(cmds) < 10, f"{len(cmds)} comandos distintos"))
-    # K8S-03: >=3 ficheiros distintos
-    rx03 = re.compile(r"pod=(?P<pod>\S+) ficheiro=(?P<f>\S+)")
+    results.append(("loki+falco (logic)", "K8S-01 3 repeated cmds -> no alert", len(cmds) < 10, f"{len(cmds)} distinct commands"))
+    # K8S-03: >=3 distinct files
+    rx03 = re.compile(r"pod=(?P<pod>\S+) file=(?P<f>\S+)")
     files = ["/etc/shadow", "/app/.env", "/root/.ssh/id_ed25519"]
     got = {rx03.search(render(outputs["ARTEX-K8S-03"], **{"%fd.name": f})).group("f") for f in files}
-    results.append(("loki+falco (lógica)", "K8S-03 3 segredos -> ArtexVarrimentoSegredosPod", len(got) >= 3, f"{len(got)} ficheiros extraídos"))
-    # K8S-02/05/06/07: id e pod extraídos pela regex de ArtexEventoCriticoPod
+    results.append(("loki+falco (logic)", "K8S-03 3 secrets -> ArtexSecretSweepPod", len(got) >= 3, f"{len(got)} files extracted"))
+    # K8S-02/05/06/07: id and pod extracted by the ArtexCriticalEventPod regex
     rxc = re.compile(r"(?P<id>ARTEX-K8S-0[2567]) .*pod=(?P<pod>\S+)")
     for rid in ("ARTEX-K8S-02", "ARTEX-K8S-05", "ARTEX-K8S-06", "ARTEX-K8S-07"):
         m = rxc.search(render(outputs[rid]))
         ok = bool(m) and m.group("id") == rid and m.group("pod") == "web-7d9f"
-        results.append(("loki+falco (lógica)", f"{rid} -> ArtexEventoCriticoPod", ok, f"extraído {m.groupdict() if m else None}"))
-    # Ingress: rajada 120 caminhos / 120 404 de um IP; navegação normal não dispara
+        results.append(("loki+falco (logic)", f"{rid} -> ArtexCriticalEventPod", ok, f"extracted {m.groupdict() if m else None}"))
+    # Ingress: burst of 120 paths / 120 404s from one IP; normal browsing must not fire
     pat = re.compile(r'^(?P<ip>\S+) - \S+ \[[^\]]+\] "\S+ (?P<path>\S+) \S+" (?P<status>\d{3}) ')
 
     def ingress(ip, n, status, distinct=True):
         return [f'{ip} - - [07/Dec/2026:10:00:{i % 60:02d} +0000] "GET /p/{i if distinct else 1} HTTP/1.1" {status} 12 "-" "x" 300 0.001 [up] [] 10.42.0.5:80 12 0.001 200 id'
                 for i in range(n)]
 
-    for label, logs, want in (("120 caminhos 404 num minuto", ingress("198.51.100.7", 120, 404), True),
-                              ("60 páginas 200 (navegação)", ingress("203.0.113.200", 60, 200), False)):
+    for label, logs, want in (("120 paths with 404 in one minute", ingress("198.51.100.7", 120, 404), True),
+                              ("60 pages with 200 (browsing)", ingress("203.0.113.200", 60, 200), False)):
         parsed = [pat.match(l).groupdict() for l in logs]
         paths = {p["path"] for p in parsed}
         e4 = sum(1 for p in parsed if p["status"].startswith("4"))
         fired = len(paths) >= 100 and e4 >= 50
-        results.append(("loki (lógica)", f"ArtexRajadaWeb: {label}", fired == want, f"{len(paths)} caminhos, {e4} 4xx, alerta={fired}"))
+        results.append(("loki (logic)", f"ArtexWebBurst: {label}", fired == want, f"{len(paths)} paths, {e4} 4xx, alert={fired}"))
 
 
 def main():
     for tool in ("suricata", "snort"):
         if not shutil.which(tool):
-            print(f"falta {tool}: instalar antes de correr os testes", file=sys.stderr)
+            print(f"missing {tool}: install it before running the tests", file=sys.stderr)
             return 2
     setup()
     run_suricata()
@@ -195,14 +195,14 @@ def main():
     run_loki_falco_logic()
     width = max(len(r[1]) for r in results)
     fails = 0
-    lines = ["| Motor | Cenário | Resultado | Detalhe |", "|---|---|---|---|"]
+    lines = ["| Engine | Scenario | Result | Detail |", "|---|---|---|---|"]
     for eng, scen, ok, det in results:
         fails += not ok
         print(f"{'OK  ' if ok else 'FAIL'} {eng:22} {scen:{width}}  {det}")
         lines.append(f"| {eng} | {scen} | {'✅' if ok else '❌'} | {det} |")
-    (ROOT / "tests/RESULTS.md").write_text("# Resultados da simulação\n\n" + "\n".join(lines)
-                                          + f"\n\n**{len(results) - fails}/{len(results)} verificações passaram.**\n", encoding="utf-8")
-    print(f"\n{len(results) - fails}/{len(results)} OK — detalhe em tests/RESULTS.md")
+    (ROOT / "tests/RESULTS.md").write_text("# Simulation results\n\n" + "\n".join(lines)
+                                          + f"\n\n**{len(results) - fails}/{len(results)} checks passed.**\n", encoding="utf-8")
+    print(f"\n{len(results) - fails}/{len(results)} OK — details in tests/RESULTS.md")
     return 1 if fails else 0
 
 

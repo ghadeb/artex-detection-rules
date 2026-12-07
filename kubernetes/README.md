@@ -1,15 +1,15 @@
-# ARTEX: deteção no Kubernetes (Rancher/RKE2)
+# ARTEX: detection on Kubernetes (Rancher/RKE2)
 
-Nada disto foi executado no cluster. Aplicar por esta ordem; cada passo é independente e reversível.
+Nothing here has been executed on a cluster. Apply in this order; each step is independent and reversible.
 
-## 1. Regras Falco (deteção em tempo de execução)
+## 1. Falco rules (runtime detection)
 
-Ficheiros: `falco-artex-rules.yaml`, `falco-values-artex.yaml`
+Files: `falco-artex-rules.yaml`, `falco-values-artex.yaml`
 
 ```sh
-# Ver se o Falco já existe e com que valores
+# Check whether Falco already exists and with which values
 helm -n falco list
-helm -n falco get values falco > /tmp/falco-values-antes.yaml   # backup para rollback
+helm -n falco get values falco > /tmp/falco-values-before.yaml   # backup for rollback
 
 helm repo add falcosecurity https://falcosecurity.github.io/charts && helm repo update
 helm upgrade --install falco falcosecurity/falco -n falco --create-namespace \
@@ -17,56 +17,56 @@ helm upgrade --install falco falcosecurity/falco -n falco --create-namespace \
   --set-file 'customRules.artex-rules\.yaml=falco-artex-rules.yaml'
 ```
 
-Validação:
+Validation:
 ```sh
 kubectl -n falco rollout status ds/falco
-kubectl -n falco logs ds/falco -c falco | grep -iE 'error|artex' | head    # sem "error" ao carregar regras
-# Teste controlado num pod descartável de nginx (namespace de teste)
-kubectl -n artex-teste run web-teste --image=nginx --labels=exposicao=internet
-kubectl -n artex-teste exec web-teste -- sh -c 'cat /etc/shadow > /dev/null'   # deve gerar ARTEX-K8S-03
-kubectl -n artex-teste delete pod web-teste
+kubectl -n falco logs ds/falco -c falco | grep -iE 'error|artex' | head    # no "error" while loading rules
+# Controlled test on a disposable nginx pod (test namespace)
+kubectl -n artex-test run web-test --image=nginx --labels=exposure=internet
+kubectl -n artex-test exec web-test -- sh -c 'cat /etc/shadow > /dev/null'   # should raise ARTEX-K8S-03
+kubectl -n artex-test delete pod web-test
 ```
-Nota: o `kubectl exec` lança o shell a partir do runc, não do nginx. Por isso o teste valida a K8S-03 e não a K8S-01.
+Note: `kubectl exec` spawns the shell from runc, not from nginx. That is why this test validates K8S-03 and not K8S-01.
 
 Rollback:
 ```sh
-helm -n falco upgrade falco falcosecurity/falco -f /tmp/falco-values-antes.yaml   # se já existia
-helm -n falco uninstall falco                                                     # se foi instalado agora
+helm -n falco upgrade falco falcosecurity/falco -f /tmp/falco-values-before.yaml   # if it already existed
+helm -n falco uninstall falco                                                      # if it was installed now
 ```
 
-| ID | O que deteta | Limiar no Loki |
+| ID | Detects | Loki threshold |
 |---|---|---|
-| K8S-01 | Shell lançado por processo web | ≥10 comandos distintos / 5 min / pod |
-| K8S-02 | curl/wget/nc/interpretadores sob processo web | qualquer |
-| K8S-03 | Leitura de ficheiros de segredos | ≥3 ficheiros distintos / 10 min / pod |
-| K8S-04 | Script web escrito pelo servidor web | ≥3 / 10 min / pod |
-| K8S-05 | Script web escrito pela base de dados | qualquer |
-| K8S-06 | Saída para webhook.site e semelhantes | qualquer |
-| K8S-07 | Reverse shell | qualquer |
+| K8S-01 | Shell spawned by a web process | ≥10 distinct commands / 5 min / pod |
+| K8S-02 | curl/wget/nc/interpreters under a web process | any |
+| K8S-03 | Secret file reads | ≥3 distinct files / 10 min / pod |
+| K8S-04 | Web script written by the web server | ≥3 / 10 min / pod |
+| K8S-05 | Web script written by the database | any |
+| K8S-06 | Egress to webhook.site and similar | any |
+| K8S-07 | Reverse shell | any |
 
-Afinar `artex_ns_excluidos` (namespaces de CI/build) e `artex_web_procs` depois de 48 h de observação.
+Tune `artex_excluded_ns` (CI/build namespaces) and `artex_web_procs` after 48 h of observation.
 
-## 2. NetworkPolicy de saída (contenção)
+## 2. Egress NetworkPolicy (containment)
 
-Ficheiro: `networkpolicy-egress-web.yaml`. Aplica-se só a pods com `exposicao=internet`.
+File: `networkpolicy-egress-web.yaml`. Applies only to pods labelled `exposure=internet`.
 
 ```sh
-# Antes: confirmar a label do CoreDNS e os destinos reais da aplicação
+# First: check the CoreDNS label and the application's real destinations
 kubectl -n kube-system get pods -l k8s-app=kube-dns
 kubectl apply -f networkpolicy-egress-web.yaml --dry-run=server
-kubectl -n <NAMESPACE_APLICACAO> label pod <POD> exposicao=internet   # melhor: label no Deployment
+kubectl -n <APP_NAMESPACE> label pod <POD> exposure=internet   # better: label the Deployment
 kubectl apply -f networkpolicy-egress-web.yaml
 ```
-Validação: a aplicação continua a responder, e `curl https://webhook.site` a partir do pod falha.
+Validation: the application keeps responding, and `curl https://webhook.site` from the pod fails.
 Rollback: `kubectl delete -f networkpolicy-egress-web.yaml`
 
-## 3. Auditoria de Secrets (opcional, janela de manutenção)
+## 3. Secrets audit (optional, maintenance window)
 
-Ficheiro: `audit-policy-secrets.yaml`. Exige reiniciar o `rke2-server` nos nós de controlo, **um de cada vez**.
-Fazer em manutenção planeada, separada destes passos. Com os logs de auditoria no Loki (`{job="kube-audit"}`),
-a regra `ArtexVarrimentoSecretsK8s` passa a funcionar.
+File: `audit-policy-secrets.yaml`. Requires restarting `rke2-server` on the control-plane nodes, **one at a time**.
+Do it in planned maintenance, separately from these steps. With audit logs in Loki (`{job="kube-audit"}`),
+the `ArtexSecretsSweepK8s` alert starts working.
 
-## Testes
+## Tests
 
-Não há Falco nesta simulação, por isso as regras **não foram carregadas num motor Falco**. Valide-as com `falco -V falco-artex-rules.yaml` (ou no arranque do DaemonSet).
-O YAML foi validado, e o formato do output de cada regra foi testado contra as regex dos alertas Loki (`tests/run_tests.py`).
+There is no Falco in the simulation, so the rules **were not loaded into a Falco engine**. Validate them with `falco -V falco-artex-rules.yaml` (or at DaemonSet start-up).
+The YAML was validated, and each rule's output format was tested against the Loki alert regexes (`tests/run_tests.py`).

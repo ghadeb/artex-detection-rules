@@ -1,9 +1,9 @@
-# ARTEX - regras Falco para workloads em Kubernetes
-# Autónomas: usam macros/listas próprias com prefixo artex_ e não dependem das regras por omissão.
-# Instalação (Helm, chart falcosecurity/falco): ver runbook-kubernetes.md
-# Cada evento leva um ID (ARTEX-K8S-xx) no início do output, que os alertas Loki usam.
-# Os limiares (rajadas, contagens) são aplicados no Loki (grafana/loki-rules-artex.yaml),
-# porque o Falco avalia evento a evento.
+# ARTEX - Falco rules for Kubernetes workloads
+# Self-contained: they use their own macros/lists prefixed artex_ and do not depend on the default rules.
+# Installation (Helm, falcosecurity/falco chart): see README.md
+# Every event starts its output with an ID (ARTEX-K8S-xx) that the Loki alerts key on.
+# Thresholds (bursts, counts) are applied in Loki (grafana/loki-rules-artex.yaml),
+# because Falco evaluates one event at a time.
 
 - macro: artex_container
   condition: (container.id != host)
@@ -32,8 +32,8 @@
 - list: artex_secret_readers
   items: [cat, head, tail, less, more, grep, egrep, find, strings, base64, xxd, od, cp, tar, sh, bash, dash, ash]
 
-# Namespaces de build/CI onde shells sob java/node são normais (ajustar)
-- list: artex_ns_excluidos
+# Build/CI namespaces where shells under java/node are normal (adjust)
+- list: artex_excluded_ns
   items: [gitlab-runner, jenkins, tekton-pipelines, argo]
 
 - macro: artex_web_parent
@@ -45,8 +45,8 @@
      or proc.aname[2] in (artex_web_procs) or proc.aname[2] startswith "php-fpm"
      or proc.aname[3] in (artex_web_procs) or proc.aname[3] startswith "php-fpm")
 
-- macro: artex_excluido
-  condition: (k8s.ns.name in (artex_ns_excluidos))
+- macro: artex_excluded
+  condition: (k8s.ns.name in (artex_excluded_ns))
 
 - macro: artex_secret_path
   condition: >
@@ -85,51 +85,51 @@
      or fd.sip.name endswith "oast.live" or fd.sip.name endswith "oast.site"
      or fd.sip.name endswith "oast.online" or fd.sip.name endswith "oast.me")
 
-- rule: ARTEX-K8S-01 Shell lancada por processo web
-  desc: Processo de servidor web/aplicacional lanca um shell. Rajadas (>=10 comandos distintos em 5 min) sao tipicas do ARTEX.
-  condition: artex_spawned_process and artex_container and proc.name in (artex_shells) and artex_web_parent and not artex_excluido
-  output: "ARTEX-K8S-01 pai=%proc.pname proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name cmd=%proc.cmdline img=%container.image.repository"
+- rule: ARTEX-K8S-01 Shell spawned by a web process
+  desc: A web/application server process spawns a shell. Bursts (>=10 distinct commands in 5 min) are typical of ARTEX.
+  condition: artex_spawned_process and artex_container and proc.name in (artex_shells) and artex_web_parent and not artex_excluded
+  output: "ARTEX-K8S-01 parent=%proc.pname proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name cmd=%proc.cmdline img=%container.image.repository"
   priority: WARNING
   tags: [artex, mitre_persistence, T1505.003, T1059]
 
-- rule: ARTEX-K8S-02 Ferramenta de download na arvore de um processo web
-  desc: curl/wget/nc/certutil/interpretadores lancados por um processo web ou pelos seus filhos.
-  condition: artex_spawned_process and artex_container and proc.name in (artex_download_tools) and artex_web_ancestor and not artex_excluido
+- rule: ARTEX-K8S-02 Download tool in a web process tree
+  desc: curl/wget/nc/certutil/interpreters launched by a web process or its children.
+  condition: artex_spawned_process and artex_container and proc.name in (artex_download_tools) and artex_web_ancestor and not artex_excluded
   output: "ARTEX-K8S-02 proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name cmd=%proc.cmdline anc=%proc.aname[2]"
   priority: WARNING
   tags: [artex, mitre_command_and_control, T1105]
 
-- rule: ARTEX-K8S-03 Leitura de ficheiro de segredos por ferramenta interativa
-  desc: Leitura de /etc/shadow, .env, chaves privadas ou credenciais cloud. >=3 ficheiros distintos em 10 min por pod indicam varrimento.
-  condition: artex_open_read and artex_container and artex_secret_path and proc.name in (artex_secret_readers) and not artex_excluido
-  output: "ARTEX-K8S-03 proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name ficheiro=%fd.name cmd=%proc.cmdline"
+- rule: ARTEX-K8S-03 Secret file read by an interactive tool
+  desc: Read of /etc/shadow, .env, private keys or cloud credentials. >=3 distinct files in 10 min per pod indicates a sweep.
+  condition: artex_open_read and artex_container and artex_secret_path and proc.name in (artex_secret_readers) and not artex_excluded
+  output: "ARTEX-K8S-03 proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name file=%fd.name cmd=%proc.cmdline"
   priority: WARNING
   tags: [artex, mitre_credential_access, T1552.001]
 
-- rule: ARTEX-K8S-04 Script web escrito por processo web
-  desc: Ficheiro .php/.jsp/.aspx criado ou alterado numa pasta servida, pelo servidor web ou um filho. Web shells com nomes incrementais.
-  condition: artex_open_write and artex_container and artex_web_dir and artex_script_ext and (artex_web_parent or proc.name in (artex_web_procs) or proc.name startswith "php-fpm") and not artex_excluido
-  output: "ARTEX-K8S-04 proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name ficheiro=%fd.name"
+- rule: ARTEX-K8S-04 Web script written by a web process
+  desc: A .php/.jsp/.aspx file created or modified in a served folder by the web server or a child. Web shells with incremental names.
+  condition: artex_open_write and artex_container and artex_web_dir and artex_script_ext and (artex_web_parent or proc.name in (artex_web_procs) or proc.name startswith "php-fpm") and not artex_excluded
+  output: "ARTEX-K8S-04 proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name file=%fd.name"
   priority: ERROR
   tags: [artex, mitre_persistence, T1505.003]
 
-- rule: ARTEX-K8S-05 Script web escrito por processo de base de dados
-  desc: Base de dados a escrever um script numa pasta web (log redirecionado para web shell). Sempre suspeito.
+- rule: ARTEX-K8S-05 Web script written by a database process
+  desc: A database writing a script (log redirected into a web shell). Always suspicious.
   condition: artex_open_write and artex_container and artex_script_ext and proc.name in (artex_db_procs)
-  output: "ARTEX-K8S-05 proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name ficheiro=%fd.name"
+  output: "ARTEX-K8S-05 proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name file=%fd.name"
   priority: CRITICAL
   tags: [artex, mitre_persistence, T1505.003]
 
-- rule: ARTEX-K8S-06 Ligacao de saida a servico de webhook ou partilha
-  desc: Pod liga-se a webhook.site e servicos semelhantes, usados pelo ARTEX para receber scripts e devolver resultados. Requer resolucao DNS no Falco.
-  condition: evt.type = connect and evt.dir = < and artex_container and fd.type in (ipv4, ipv6) and artex_exfil_dest and not artex_excluido
-  output: "ARTEX-K8S-06 proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name destino=%fd.sip.name ip=%fd.sip porta=%fd.sport cmd=%proc.cmdline"
+- rule: ARTEX-K8S-06 Outbound connection to a webhook or file-sharing service
+  desc: A pod connects to webhook.site and similar services, used by ARTEX to receive scripts and return results. Requires DNS resolution in Falco.
+  condition: evt.type = connect and evt.dir = < and artex_container and fd.type in (ipv4, ipv6) and artex_exfil_dest and not artex_excluded
+  output: "ARTEX-K8S-06 proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name dest=%fd.sip.name ip=%fd.sip port=%fd.sport cmd=%proc.cmdline"
   priority: ERROR
   tags: [artex, mitre_exfiltration, T1567]
 
-- rule: ARTEX-K8S-07 Reverse shell em contentor
-  desc: Shell com stdin/stdout redirecionado para um socket de rede.
+- rule: ARTEX-K8S-07 Reverse shell in a container
+  desc: A shell with stdin/stdout redirected to a network socket.
   condition: evt.type in (dup, dup2, dup3) and evt.dir = < and artex_container and fd.num in (0, 1, 2) and fd.type in (ipv4, ipv6) and proc.name in (artex_shells)
-  output: "ARTEX-K8S-07 proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name ligacao=%fd.name cmd=%proc.cmdline"
+  output: "ARTEX-K8S-07 proc=%proc.name ns=%k8s.ns.name pod=%k8s.pod.name conn=%fd.name cmd=%proc.cmdline"
   priority: CRITICAL
   tags: [artex, mitre_execution, T1059.004]

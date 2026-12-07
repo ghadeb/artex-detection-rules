@@ -1,126 +1,126 @@
-# ARTEX: deteção na Check Point R82 (Maestro)
+# ARTEX: detection on Check Point R82 (Maestro)
 
-Nada disto foi executado. São procedimentos para rever e aplicar numa janela autorizada.
-Ordem: 1 → 5. Cada passo começa em modo **Detect/Notify** e só passa a bloquear depois de
-revisto o volume de alertas.
+Nothing here has been executed. These are procedures to review and apply in an authorised window.
+Order: 1 → 5. Each step starts in **Detect/Notify** mode and moves to blocking only after the
+alert volume has been reviewed.
 
-## 0. Pré-requisitos e contexto
+## 0. Prerequisites and context
 
-| Item | Verificar |
+| Item | Check |
 |---|---|
-| Versão/Take | `cpinfo -y all` na gestão e no SMO (o comportamento depende do Take instalado) |
-| Contexto Maestro | Comandos de gateway no **SMO**, em Expert. Leituras em todos os SGMs com `g_all` |
-| Blades | IPS ativo (passo 1); Anti-Bot ou Anti-Virus ativo (passo 2: os feeds IOC usam estas blades) |
-| HTTPS | As assinaturas para 443 só atuam com HTTPS Inspection inbound para os servidores publicados |
-| Backup | `fw samp get > /home/admin/samp_antes_$(date +%F).txt` antes do passo 3 |
+| Version/Take | `cpinfo -y all` on the management server and the SMO (behaviour depends on the installed Take) |
+| Maestro context | Gateway commands on the **SMO**, in Expert mode. Read across all SGMs with `g_all` |
+| Blades | IPS enabled (step 1); Anti-Bot or Anti-Virus enabled (step 2: IOC feeds use these blades) |
+| HTTPS | The port 443 signatures only work with inbound HTTPS Inspection for the published servers |
+| Backup | `fw samp get > /home/admin/samp_before_$(date +%F).txt` before step 3 |
 
-## 1. Assinaturas IPS (user-agents ARTEX)
+## 1. IPS signatures (ARTEX user-agents)
 
-Ficheiro: `artex-checkpoint-ips.rules` (4 regras, sid 9100001–9100004).
+File: `artex-checkpoint-ips.rules` (4 rules, sid 9100001–9100004).
 
 1. SmartConsole > Security Policies > Threat Prevention > Custom Policy Tools > IPS Protections.
-2. Actions > Snort Protections > Import Snort rules > escolher `artex-checkpoint-ips.rules`.
-3. Confirmar que aparecem 4 proteções com o nome começado por **"Snort imported"**.
-   Se faltar alguma: `$FWDIR/log/SnortConvertor.elg` na gestão, procurar `Failed to convert rule`.
-4. No perfil de Threat Prevention aplicável, colocar as 4 proteções em **Detect**.
-5. Publicar e instalar a política de Threat Prevention no Security Group.
+2. Actions > Snort Protections > Import Snort rules > choose `artex-checkpoint-ips.rules`.
+3. Check that 4 protections appear with names starting **"Snort imported"**.
+   If any is missing: `$FWDIR/log/SnortConvertor.elg` on the management server, look for `Failed to convert rule`.
+4. In the relevant Threat Prevention profile, set the 4 protections to **Detect**.
+5. Publish and install the Threat Prevention policy on the Security Group.
 
-Validação (a partir de uma máquina de teste autorizada, contra um servidor publicado em HTTP):
+Validation (from an authorised test machine, against a server published over HTTP):
 ```sh
-curl -s -o /dev/null -A "artex-auth-pentest" http://<SERVIDOR_TESTE>/
+curl -s -o /dev/null -A "artex-auth-pentest" http://<TEST_SERVER>/
 ```
-Logs & Monitor: `blade:IPS "ARTEX"` deve mostrar um log com a proteção "Snort imported ARTEX - user-agent artex- (HTTP)".
+Logs & Monitor: `blade:IPS "ARTEX"` should show a log for the protection "Snort imported ARTEX - user-agent artex- (HTTP)".
 
-Rollback: no perfil, colocar as proteções em Inactive e reinstalar; ou apagar as proteções "Snort imported ARTEX*" e publicar/instalar.
+Rollback: set the protections to Inactive in the profile and reinstall; or delete the "Snort imported ARTEX*" protections and publish/install.
 
-Fonte: R82 Threat Prevention Admin Guide, pp. 165–166, 175–179.
+Source: R82 Threat Prevention Admin Guide, pp. 165–166, 175–179.
 
-## 2. Feed de IOCs do FBI (102 IPs)
+## 2. FBI IOC feed (102 IPs)
 
-1. Colocar os IPs do aviso do FBI (IC3, 5 dez. 2026) em `iocs/ips.txt` (raiz do repositório), um por linha.
-2. Gerar o feed (só IPv4, porque o tipo `IP` do CSV Check Point é IPv4):
+1. Put the FBI advisory IPs (IC3, 5 Dec 2026) in `iocs/ips.txt` (repository root), one per line.
+2. Generate the feed (IPv4 only, because the `IP` type of the Check Point CSV is IPv4):
    ```sh
-   python3 tools/build_iocs.py      # escreve checkpoint/generated/artex_ioc_feed.csv
+   python3 tools/build_iocs.py      # writes checkpoint/generated/artex_ioc_feed.csv
    ```
-3. Publicar o CSV num servidor HTTPS interno que os SGMs alcancem. Assim evita copiar o ficheiro para
-   cada SGM. Com `local_file`, o ficheiro tem de existir em `/home/...` em **todos** os SGMs.
-4. No SMO, em Expert, testar primeiro:
+3. Publish the CSV on an internal HTTPS server that the SGMs can reach. This avoids copying the file to
+   each SGM. With `local_file`, the file must exist under `/home/...` on **every** SGM.
+4. On the SMO, in Expert mode, test first:
    ```sh
-   ioc_feeds add --feed_name artex_fbi --transport https --resource "https://<SERVIDOR_INTERNO>/artex_ioc_feed.csv" --test true
+   ioc_feeds add --feed_name artex_fbi --transport https --resource "https://<INTERNAL_SERVER>/artex_ioc_feed.csv" --test true
    ```
-5. Se o teste não der erros, adicionar em Detect:
+5. If the test shows no errors, add it in Detect mode:
    ```sh
-   ioc_feeds add --feed_name artex_fbi --transport https --resource "https://<SERVIDOR_INTERNO>/artex_ioc_feed.csv" --feed_action Detect
+   ioc_feeds add --feed_name artex_fbi --transport https --resource "https://<INTERNAL_SERVER>/artex_ioc_feed.csv" --feed_action Detect
    ioc_feeds push
    ```
-6. Verificar em todos os SGMs: `g_all ioc_feeds show`.
+6. Check on all SGMs: `g_all ioc_feeds show`.
 
-Revalidar a lista antes de passar a Prevent, porque o FBI avisa que os IPs cloud são reatribuídos.
+Revalidate the list before moving to Prevent: the FBI warns that cloud IPs get reassigned.
 Rollback: `ioc_feeds delete --feed_name artex_fbi`
 
-Fonte: R82 Threat Prevention Admin Guide, pp. 420–425, 429.
+Source: R82 Threat Prevention Admin Guide, pp. 420–425, 429.
 
-## 3. Rate limiting contra rajadas à velocidade de máquina
+## 3. Rate limiting against machine-speed bursts
 
-Começar com **notify** (`-a n`), que só gera logs e deixa o tráfego passar. Os limiares são pontos de partida:
-medir primeiro o pico legítimo por origem durante 7 dias.
+Start with **notify** (`-a n`), which only logs and lets traffic through. Thresholds are starting points:
+measure the legitimate per-source peak for 7 days first.
 
 ```sh
-# Novas ligações por origem, para os VIPs web publicados (notify, 24 h)
-fw samp add -a n -l r -t 86400 -n "ARTEX-burst-notify" quota service 6/80,6/443 destination cidr:<REDE_VIPS_WEB>/<PREFIXO> new-conn-rate 50 track source flush true
+# New connections per source, to the published web VIPs (notify, 24 h)
+fw samp add -a n -l r -t 86400 -n "ARTEX-burst-notify" quota service 6/80,6/443 destination cidr:<WEB_VIP_NET>/<PREFIX> new-conn-rate 50 track source flush true
 
-# Confirmar em todos os SGMs (o sam_policy.db é sincronizado no Security Group)
+# Check on all SGMs (sam_policy.db is synchronised across the Security Group)
 g_all fw samp get
 ```
 
-Quando o volume estiver afinado, criar a regra equivalente com `-a d` e apagar a de notify.
-Atenção: ao passar a drop, o gateway descarta **todos** os pacotes da regra até ao fim do segundo em que o
-limite foi ultrapassado (CLI Reference, p. 313).
+Once the volume is tuned, create the equivalent rule with `-a d` and delete the notify one.
+Warning: in drop mode the gateway drops **all** packets matching the rule until the end of the second in which the
+limit was exceeded (CLI Reference, p. 313).
 
 Rollback:
 ```sh
-fw samp get                       # obter o uid da regra
-fw samp del '<UID_DA_REGRA>'
+fw samp get                       # get the rule uid
+fw samp del '<RULE_UID>'
 ```
 
-Fonte: R82 CLI Reference Guide, pp. 309–316, 324. Scalable Platforms Admin Guide, p. 544 (sincronização do `sam_policy.db`).
+Source: R82 CLI Reference Guide, pp. 309–316, 324. Scalable Platforms Admin Guide, p. 544 (`sam_policy.db` synchronisation).
 
-## 4. Restringir a saída dos servidores web (Access Control)
+## 4. Restrict web server egress (Access Control)
 
-O ARTEX usa serviços de webhook e de partilha de ficheiros para receber scripts e devolver resultados.
-O mais robusto é a **lista de permissões** de saída para as redes dos servidores web e DMZ:
+ARTEX uses webhook and file-sharing services to receive scripts and return results.
+The most robust control is an egress **allowlist** for the web server and DMZ networks:
 
-| # | Origem | Destino | Serviço | Ação | Track |
+| # | Source | Destination | Service | Action | Track |
 |---|---|---|---|---|---|
-| 1 | Rede_Web_DMZ | Destinos necessários (updates, APIs, DNS interno) | específico | Accept | Log |
-| 2 | Rede_Web_DMZ | Any | Any | **Drop** | **Alert** |
+| 1 | Web_DMZ_Net | Required destinations (updates, APIs, internal DNS) | specific | Accept | Log |
+| 2 | Web_DMZ_Net | Any | Any | **Drop** | **Alert** |
 
-Antes do Drop, criar a regra 2 com Accept + Log durante 7 dias e listar os destinos reais em Logs & Monitor.
-Rollback: desativar a regra 2 e reinstalar.
+Before the Drop, create rule 2 with Accept + Log for 7 days and list the real destinations in Logs & Monitor.
+Rollback: disable rule 2 and reinstall.
 
-## 5. Exportar logs para o Grafana (Loki)
+## 5. Export logs to Grafana (Loki)
 
-Na Management/Log Server (não no gateway):
+On the Management/Log Server (not on the gateway):
 ```sh
-cp_log_export add name grafana-loki target-server <IP_RECETOR_SYSLOG> target-port 1514 protocol tcp format syslog --apply-now
+cp_log_export add name grafana-loki target-server <SYSLOG_RECEIVER_IP> target-port 1514 protocol tcp format syslog --apply-now
 cp_log_export status name grafana-loki
 ```
-O recetor é o Grafana Alloy (`loki.source.syslog`, configuração em `../grafana/alloy-checkpoint-syslog.alloy`).
-Os alertas em `../grafana/loki-rules-artex.yaml` usam `{job="checkpoint"}`.
+The receiver is Grafana Alloy (`loki.source.syslog`, config in `../grafana/alloy-checkpoint-syslog.alloy`).
+The alerts in `../grafana/loki-rules-artex.yaml` use `{job="checkpoint"}`.
 
 Rollback: `cp_log_export delete name grafana-loki --apply-now`
 
-Fonte: R82 CLI Reference Guide, pp. 84–97 (`format {generic|cef|json|leef|logrhythm|rsa|splunk|syslog}`).
+Source: R82 CLI Reference Guide, pp. 84–97 (`format {generic|cef|json|leef|logrhythm|rsa|splunk|syslog}`).
 
-## Pesquisas úteis em Logs & Monitor
+## Useful Logs & Monitor queries
 
-| Objetivo | Query |
+| Goal | Query |
 |---|---|
-| Deteções das assinaturas | `blade:IPS "ARTEX"` |
-| Feed do FBI | `"artex_fbi"` |
+| Signature detections | `blade:IPS "ARTEX"` |
+| FBI feed | `"artex_fbi"` |
 | Rate limiting | `"ARTEX-burst-notify"` |
-| Qualquer referência a user-agents | `artex OR "norma/"` (texto livre, depende de HTTPS Inspection para 443) |
+| Any reference to the user-agents | `artex OR "norma/"` (free text; port 443 needs HTTPS Inspection) |
 
-## Testes
+## Tests
 
-As assinaturas são Snort 2.9 e foram testadas com o Snort 2.9.20 sobre tráfego simulado (`tests/run_tests.py`). O Snort não reproduz o motor IPS da Check Point: confirmar no gateway com o passo de validação acima.
+The signatures use Snort 2.9 syntax and were tested with Snort 2.9.20 over simulated traffic (`tests/run_tests.py`). Snort does not reproduce the Check Point IPS engine: confirm on the gateway with the validation step above.

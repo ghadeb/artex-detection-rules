@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Gera pcaps sintéticos que simulam o comportamento do ARTEX e tráfego legítimo de controlo.
+"""Generates synthetic pcaps simulating ARTEX behaviour plus legitimate control traffic.
 
-Uso:  python3 tests/make_pcaps.py tests/pcaps
-Cada cenário é um pcap separado; tests/expected.json diz que regras devem (ou não) disparar.
-Endereços: 10.0.0.0/8 = rede interna ($HOME_NET); 203.0.113.0/24 e 198.51.100.0/24 = Internet (RFC 5737).
+Usage:  python3 tests/make_pcaps.py tests/pcaps
+Each scenario is a separate pcap; tests/run_tests.py states which rules must (or must not) fire.
+Addresses: 10.0.0.0/8 = internal network ($HOME_NET); 203.0.113.0/24 and 198.51.100.0/24 = Internet (RFC 5737).
 """
 import random
 import sys
@@ -27,7 +27,7 @@ class Clock:
 
 
 def tcp_session(clock, cli, srv, sport, dport, exchanges):
-    """Sessão TCP completa: handshake, pares (pedido, resposta) e FIN."""
+    """Full TCP session: handshake, (request, response) pairs and FIN."""
     pkts = []
     seq_c, seq_s = random.randint(1, 2**31), random.randint(1, 2**31)
 
@@ -54,7 +54,7 @@ def tcp_session(clock, cli, srv, sport, dport, exchanges):
     return pkts
 
 
-def http_req(path, ua, host="portal.exemplo.pt", extra=""):
+def http_req(path, ua, host="portal.example.com", extra=""):
     return (f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: {ua}\r\nAccept: */*\r\n{extra}\r\n").encode()
 
 
@@ -96,8 +96,8 @@ def scenarios():
     s["07_dns_webhook"] = dns_query(c, "10.0.0.20", "a1b2c3.webhook.site")
     s["08_tls_sni_webhook"] = tls_hello(c, "10.0.0.20", "203.0.113.60", "webhook.site")
     s["09_ioc_ip"] = tcp_session(c, "192.0.2.66", srv, 40009, 80, [(http_req("/", "curl/8.5"), http_resp(200))])
-    # --- controlo: nada deve disparar
-    benign = [(http_req(f"/pagina/{i}", "Mozilla/5.0 (Windows NT 10.0) Chrome/131"), http_resp(200)) for i in range(60)]
+    # --- control: nothing must fire
+    benign = [(http_req(f"/page/{i}", "Mozilla/5.0 (Windows NT 10.0) Chrome/131"), http_resp(200)) for i in range(60)]
     benign += [(http_req("/favicon.ico", "Mozilla/5.0 (Windows NT 10.0) Chrome/131"), http_resp(404)) for _ in range(5)]
     s["90_benign_browsing"] = tcp_session(c, "203.0.113.200", srv, 40090, 80, benign)
     s["91_benign_dns"] = dns_query(c, "10.0.0.21", "www.example.com") + dns_query(c, "10.0.0.21", "notwebhook.site")
@@ -113,7 +113,7 @@ def main():
     random.seed(7)
     for name, pkts in scenarios().items():
         wrpcap(str(out / f"{name}.pcap"), pkts)
-    print(f"pcaps escritos em {out}")
+    print(f"pcaps written to {out}")
 
 
 if __name__ == "__main__":

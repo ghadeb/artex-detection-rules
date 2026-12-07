@@ -1,12 +1,12 @@
-# ARTEX - regras Snort 3 (comportamento). IoC de IPs/domínios: artex-iocs.rules (gerado).
+# ARTEX - Snort 3 rules (behaviour). IP/domain IOCs: artex-iocs.rules (generated).
 # SIDs 9100301-9100399.
 
 alert http $EXTERNAL_NET any -> $HOME_NET any ( msg:"ARTEX - user-agent artex-"; flow:established,to_server; http_header:field user-agent; content:"artex-",depth 6,nocase; classtype:web-application-attack; sid:9100301; rev:1; )
 alert http $EXTERNAL_NET any -> $HOME_NET any ( msg:"ARTEX - user-agent norma/"; flow:established,to_server; http_header:field user-agent; content:"norma/",depth 6,nocase; classtype:web-application-attack; sid:9100302; rev:1; )
 
-alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - rajada de respostas 4xx para o mesmo cliente"; flow:established,to_client; http_stat_code; content:"4",depth 1; detection_filter:track by_dst, count 50, seconds 60; classtype:web-application-attack; sid:9100303; rev:1; )
+alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - burst of 4xx responses to the same client"; flow:established,to_client; http_stat_code; content:"4",depth 1; detection_filter:track by_dst, count 50, seconds 60; classtype:web-application-attack; sid:9100303; rev:1; )
 
-alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - conteudo tipo /etc/shadow numa resposta HTTP"; flow:established,to_client; file_data; content:"root|3a 24|"; pcre:"/(^|\n)root:\$[0-9a-z]{1,2}\$[^:\n]{4,}:/"; classtype:successful-admin; sid:9100304; rev:1; )
-alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - chave privada numa resposta HTTP"; flow:established,to_client; file_data; content:"-----BEGIN "; content:"PRIVATE KEY-----",within 24; classtype:successful-admin; sid:9100305; rev:1; )
+alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - /etc/shadow-like content in an HTTP response"; flow:established,to_client; file_data; content:"root|3a 24|"; pcre:"/(^|\n)root:\$[0-9a-z]{1,2}\$[^:\n]{4,}:/"; classtype:successful-admin; sid:9100304; rev:1; )
+alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - private key in an HTTP response"; flow:established,to_client; file_data; content:"-----BEGIN "; content:"PRIVATE KEY-----",within 24; classtype:successful-admin; sid:9100305; rev:1; )
 
-alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - tunel Chisel (WebSocket chisel-v3)"; flow:established,to_server; http_header:field sec-websocket-protocol; content:"chisel-",depth 7,nocase; classtype:trojan-activity; sid:9100307; rev:1; )
+alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - Chisel tunnel (WebSocket chisel-v3)"; flow:established,to_server; http_header:field sec-websocket-protocol; content:"chisel-",depth 7,nocase; classtype:trojan-activity; sid:9100307; rev:1; )

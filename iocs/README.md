@@ -1,14 +1,14 @@
-# IoC: fonte única
+# IOCs: single source of truth
 
-| Ficheiro | Conteúdo |
+| File | Content |
 |---|---|
-| `ips.txt` | IPs do aviso do FBI (I-120526-PSA). **Vazio**: preencher a partir do aviso oficial |
-| `domains.txt` | Serviços de webhook/OAST usados para receber scripts e devolver resultados (dupla utilização) |
-| `user-agents.txt` | User-agents por omissão do ARTEX (referência; já estão nas regras) |
+| `ips.txt` | IPs from the FBI advisory (I-120526-PSA). **Empty**: fill in from the official advisory |
+| `domains.txt` | Webhook/OAST services used to receive scripts and return results (dual-use) |
+| `user-agents.txt` | ARTEX default user-agents (reference; already in the rules) |
 
-Depois de alterar, correr na raiz do repositório:
+After any change, run from the repository root:
 ```sh
 python3 tools/build_iocs.py
 ```
-Isto gera os ficheiros de cada plataforma: Check Point, Suricata, Snort 2/3, Cisco ASA/FTD e FortiGate.
-Os IPs cloud são reatribuídos: revalide a lista antes de passar a bloqueio.
+This generates the files for each platform: Check Point, Suricata, Snort 2/3, Cisco ASA/FTD and FortiGate.
+Cloud IPs get reassigned: revalidate the list before moving to blocking.

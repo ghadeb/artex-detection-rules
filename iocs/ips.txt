@@ -1,4 +1,4 @@
-# IPs ligados ao ARTEX: um por linha (IPv4 ou IPv6). Linhas com # são ignoradas.
-# Fonte prevista: aviso público do FBI I-120526-PSA (5 dez. 2026), 102 IPs.
-# O FBI avisa que IPs cloud são reatribuídos: revalidar antes de passar a bloqueio.
-# Depois de preencher, correr:  python3 tools/build_iocs.py
+# IPs linked to ARTEX: one per line (IPv4 or IPv6). Lines starting with # are ignored.
+# Expected source: FBI public service announcement I-120526-PSA (5 Dec 2026), 102 IPs.
+# The FBI warns that cloud IPs get reassigned: revalidate before moving to blocking.
+# After filling in, run:  python3 tools/build_iocs.py

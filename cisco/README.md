@@ -1,39 +1,39 @@
 # ARTEX: Cisco
 
-| Pasta | Plataforma | Ficheiros |
+| Folder | Platform | Files |
 |---|---|---|
-| `asa/` | Cisco ASA 9.x | `artex-asa.cfg` (inspeção HTTP, ACL, threat-detection) e `artex-iocs.cfg` (gerado: object-groups) |
-| `ftd/` | Cisco Secure Firewall (FTD) com FMC, Snort 3 | `artex-ftd-local.rules` e `artex-iocs.rules` (gerado). SID ≥ 1000000, como o FMC exige |
+| `asa/` | Cisco ASA 9.x | `artex-asa.cfg` (HTTP inspection, ACLs, threat-detection) and `artex-iocs.cfg` (generated: object-groups) |
+| `ftd/` | Cisco Secure Firewall (FTD) with FMC, Snort 3 | `artex-ftd-local.rules` and `artex-iocs.rules` (generated). SID ≥ 1000000, as FMC requires |
 
 ## ASA
 
-1. `python3 tools/build_iocs.py` (depois de preencher `iocs/ips.txt`).
+1. `python3 tools/build_iocs.py` (after filling in `iocs/ips.txt`).
 2. Backup: `show running-config | redirect disk0:/pre-artex.cfg`.
-3. Em `configure terminal`, colar primeiro `asa/artex-iocs.cfg` e depois `asa/artex-asa.cfg`, já com os `<...>` substituídos.
-4. Validar:
+3. In `configure terminal`, paste `asa/artex-iocs.cfg` first and then `asa/artex-asa.cfg`, with the `<...>` values replaced.
+4. Validate:
    ```
    show service-policy inspect http
    show access-list <ACL_OUTSIDE_IN> | include ARTEX
    show threat-detection scanning-threat
    ```
-5. Teste a partir de uma máquina autorizada: `curl -A "artex-auth-pentest" http://<VIP_TESTE>/`, e depois `show logging | include ARTEX`.
+5. Test from an authorised machine: `curl -A "artex-auth-pentest" http://<TEST_VIP>/`, then `show logging | include ARTEX`.
 
-Notas:
-- A inspeção HTTP do ASA só vê tráfego HTTP em claro.
-- Os objetos FQDN do ASA resolvem só o nome exato (`webhook.site`), não os subdomínios (`x.webhook.site`). Para isso é preciso DNS filtering ou o FTD.
-- Se a `global_policy` já usa `inspect http <mapa>`, junte as classes ARTEX a esse mapa em vez de o substituir.
-- Rollback: secção no fim de `artex-asa.cfg`.
+Notes:
+- ASA HTTP inspection only sees clear-text HTTP.
+- ASA FQDN objects resolve the exact name only (`webhook.site`), not subdomains (`x.webhook.site`). That needs DNS filtering or FTD.
+- If `global_policy` already uses `inspect http <map>`, add the ARTEX classes to that map instead of replacing it.
+- Rollback: section at the end of `artex-asa.cfg`.
 
 ## FTD (FMC)
 
-1. FMC > Objects > Intrusion Rules > Upload Snort 3 Rules > `ftd/artex-ftd-local.rules` (e `artex-iocs.rules`, se tiver IPs).
-2. Policies > Intrusion > (política Snort 3 em uso) > Group Overrides > *Local Rules* > ativar com a ação **Alert**.
-3. Deploy para os dispositivos. Validar em Analysis > Intrusions > Events, filtrando a mensagem `ARTEX`.
-4. Para os IPs, também se pode usar Security Intelligence (Objects > Security Intelligence > Network Lists and Feeds) com `fortigate/feeds/artex_ips.txt`, que é uma lista simples, servida por HTTPS interno.
+1. FMC > Objects > Intrusion Rules > Upload Snort 3 Rules > `ftd/artex-ftd-local.rules` (and `artex-iocs.rules` if it has IPs).
+2. Policies > Intrusion > (Snort 3 policy in use) > Group Overrides > *Local Rules* > enable with the **Alert** action.
+3. Deploy to the devices. Validate in Analysis > Intrusions > Events, filtering on the `ARTEX` message.
+4. For the IPs you can also use Security Intelligence (Objects > Security Intelligence > Network Lists and Feeds) with `fortigate/feeds/artex_ips.txt`, a plain list served over internal HTTPS.
 
-Passar a **Drop** só depois de afinado. Rollback: desativar as regras locais e fazer deploy.
+Move to **Drop** only after tuning. Rollback: disable the local rules and deploy.
 
-## Testes
+## Tests
 
-- **ASA:** as regex foram testadas em lógica (Python) contra user-agents maliciosos e legítimos. Não houve ASA real.
-- **FTD:** as regras são as de `snort/snort3` com SID renumerado. Não foram testadas em Snort 3 nem no FMC.
+- **ASA:** the regexes were tested logically (Python) against malicious and legitimate user-agents. No real ASA.
+- **FTD:** the rules are those in `snort/snort3` with renumbered SIDs. Not tested on Snort 3 or FMC.

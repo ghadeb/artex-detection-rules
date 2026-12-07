@@ -1,13 +1,13 @@
-# Valores Helm para o chart falcosecurity/falco com as regras ARTEX e envio para o Loki.
-# Uso:
+# Helm values for the falcosecurity/falco chart with the ARTEX rules and delivery to Loki.
+# Usage:
 #   helm upgrade --install falco falcosecurity/falco -n falco --create-namespace \
 #     -f falco-values-artex.yaml --set-file 'customRules.artex-rules\.yaml=falco-artex-rules.yaml'
-# Se o Falco já estiver instalado, fundir estes valores com os existentes (helm get values falco -n falco).
+# If Falco is already installed, merge these values with the existing ones (helm get values falco -n falco).
 
 driver:
-  kind: modern_ebpf          # não exige módulo de kernel; preserva os kernels atuais dos nós
+  kind: modern_ebpf          # no kernel module needed; keeps the nodes' current kernels
 
-# Os nós GPU/taints próprios precisam de tolerations para cobertura total
+# GPU nodes / custom taints need tolerations for full coverage
 tolerations:
   - operator: Exists
 
@@ -16,7 +16,7 @@ falco:
   json_include_output_property: true
   priority: warning
 
-customRules: {}              # preenchido por --set-file (ver acima)
+customRules: {}              # filled by --set-file (see above)
 
 falcosidekick:
   enabled: true

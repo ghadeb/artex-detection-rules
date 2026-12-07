@@ -8,11 +8,11 @@
       "pluginName": "Loki"
     }
   ],
-  "title": "ARTEX – Deteção",
+  "title": "ARTEX – Detection",
   "uid": "artex-detecao",
   "tags": [
     "artex",
-    "seguranca"
+    "security"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
@@ -206,7 +206,7 @@
     {
       "id": 4,
       "type": "timeseries",
-      "title": "Eventos ARTEX por origem",
+      "title": "ARTEX events by source",
       "datasource": {
         "type": "loki",
         "uid": "${DS_LOKI}"
@@ -273,7 +273,7 @@
     {
       "id": 5,
       "type": "logs",
-      "title": "Últimos eventos ARTEX",
+      "title": "Latest ARTEX events",
       "datasource": {
         "type": "loki",
         "uid": "${DS_LOKI}"

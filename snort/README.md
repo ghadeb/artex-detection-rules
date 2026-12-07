@@ -1,12 +1,12 @@
-# ARTEX: Snort 2.9 e Snort 3
+# ARTEX: Snort 2.9 and Snort 3
 
-| Pasta | Ficheiros | SIDs |
+| Folder | Files | SIDs |
 |---|---|---|
-| `snort2/` | `artex.rules`, `artex-iocs.rules` (gerado) | 9100201–9100207, 9100500+, 9101000+ |
-| `snort3/` | `artex.rules`, `artex-iocs.rules` (gerado) | 9100301–9100307, 9100500+, 9101000+ |
+| `snort2/` | `artex.rules`, `artex-iocs.rules` (generated) | 9100201–9100207, 9100500+, 9101000+ |
+| `snort3/` | `artex.rules`, `artex-iocs.rules` (generated) | 9100301–9100307, 9100500+, 9101000+ |
 
-Deteções iguais às do Suricata: user-agents, rajada 4xx, `/etc/shadow` ou chave privada em resposta,
-túnel Chisel, IPs do FBI, DNS e TLS SNI para webhooks/OAST.
+Same detections as Suricata: user-agents, 4xx burst, `/etc/shadow` or private key in a response,
+Chisel tunnel, FBI IPs, DNS and TLS SNI for webhook/OAST services.
 
 ## Snort 2.9
 
@@ -14,12 +14,12 @@ túnel Chisel, IPs do FBI, DNS e TLS SNI para webhooks/OAST.
 python3 tools/build_iocs.py
 sudo cp snort/snort2/artex*.rules /etc/snort/rules/
 ```
-No `snort.conf`:
+In `snort.conf`:
 ```
 include $RULE_PATH/artex.rules
 include $RULE_PATH/artex-iocs.rules
 ```
-Requisitos: `http_inspect_server` com `extended_response_inspection` (regras de resposta) e o preprocessador `ssl` (SNI).
+Requirements: `http_inspect_server` with `extended_response_inspection` (response rules) and the `ssl` preprocessor (SNI).
 ```sh
 sudo snort -T -c /etc/snort/snort.conf && sudo systemctl restart snort
 ```
@@ -29,19 +29,19 @@ sudo snort -T -c /etc/snort/snort.conf && sudo systemctl restart snort
 ```sh
 sudo cp snort/snort3/artex*.rules /usr/local/etc/rules/
 ```
-No `snort.lua`:
+In `snort.lua`:
 ```lua
 ips = { include = RULE_PATH .. '/artex.rules', variables = default_variables }
--- ou acrescentar a uma lista "rules = [[ include ... ]]" já existente, incluindo artex-iocs.rules
+-- or add to an existing "rules = [[ include ... ]]" list, including artex-iocs.rules
 ```
 ```sh
 snort -c /usr/local/etc/snort/snort.lua -T
 ```
 
-Rollback: remover os `include` e reiniciar ou recarregar.
-Bloqueio (inline): trocar `alert` por `drop` só nas regras afinadas.
+Rollback: remove the `include` lines and restart or reload.
+Blocking (inline): change `alert` to `drop` only on tuned rules.
 
-## Testes
+## Tests
 
-- **Snort 2.9:** carregamento e deteção validados com o Snort 2.9.20 sobre tráfego simulado (`tests/run_tests.py`).
-- **Snort 3:** **não testado** (não há binário Snort 3 nesta simulação). Validar com `snort -T` antes de usar.
+- **Snort 2.9:** rule loading and detection validated with Snort 2.9.20 over simulated traffic (`tests/run_tests.py`).
+- **Snort 3:** **not tested** (no Snort 3 binary in the simulation). Validate with `snort -T` before use.

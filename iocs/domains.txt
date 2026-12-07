@@ -1,6 +1,6 @@
-# Serviços de webhook / partilha / OAST usados pelo ARTEX para receber scripts e devolver resultados.
-# São serviços legítimos de dupla utilização: usar para DETEÇÃO e para bloqueio de saída de servidores,
-# não para bloquear utilizadores sem avaliar o impacto.
+# Webhook / file-sharing / OAST services used by ARTEX to receive scripts and return results.
+# These are legitimate dual-use services: use them for DETECTION and to block server egress,
+# not to block users without assessing the impact.
 webhook.site
 pipedream.net
 requestcatcher.com

@@ -1,13 +1,13 @@
-# ARTEX - regras de alerta para o Loki ruler (formato Prometheus).
-# Também podem ser importadas como alert rules geridas pelo Grafana (Alerting > Import), com a datasource Loki.
+# ARTEX - alerting rules for the Loki ruler (Prometheus format).
+# Can also be imported as Grafana-managed alert rules (Alerting > Import), with the Loki datasource.
 #
-# AJUSTAR OS SELETORES ao seu ambiente antes de carregar:
-#   ingress : {container=~".*ingress-nginx.*"}   formato de log por omissão do ingress-nginx
-#   falco   : {source="syscall"}                 labels enviadas pelo falcosidekick
-#   cp      : {job="checkpoint"}                 recetor syslog do Alloy (alloy-checkpoint-syslog.alloy)
-#   audit   : {job="kube-audit"}                 logs de auditoria do kube-apiserver em JSON
-# Os limiares seguem o guia da Microsoft de 25/11/2026 e são pontos de partida.
-# Se o tráfego chegar ao ingress por NAT ou proxy, o <ip> passa a ser o do proxy: usar o X-Forwarded-For.
+# ADJUST THE SELECTORS to your environment before loading:
+#   ingress : {container=~".*ingress-nginx.*"}   ingress-nginx default log format
+#   falco   : {source="syscall"}                 labels sent by falcosidekick
+#   cp      : {job="checkpoint"}                 Alloy syslog receiver (alloy-checkpoint-syslog.alloy)
+#   audit   : {job="kube-audit"}                 kube-apiserver audit logs in JSON
+# Thresholds follow Microsoft's 25/11/2026 guidance and are starting points.
+# If traffic reaches the ingress through NAT or a proxy, <ip> becomes the proxy's: use X-Forwarded-For.
 
 groups:
   - name: artex-ingress
@@ -24,10 +24,10 @@ groups:
           severity: warning
           artex: ingress
         annotations:
-          summary: "User-agent por omissão do ARTEX vindo de {{ $labels.ip }}"
-          description: "Pedidos com user-agent artex-/norma/. O atacante pode mudá-lo: cruzar com ArtexRajadaWeb."
+          summary: "ARTEX default user-agent from {{ $labels.ip }}"
+          description: "Requests with artex-/norma/ user-agents. The attacker can change it: correlate with ArtexWebBurst."
 
-      - alert: ArtexRajadaWeb
+      - alert: ArtexWebBurst
         expr: |
           count by (ip) (
             count by (ip, path) (
@@ -45,13 +45,13 @@ groups:
           severity: warning
           artex: ingress
         annotations:
-          summary: "Rajada à velocidade de máquina a partir de {{ $labels.ip }}"
-          description: "100+ caminhos distintos e 50+ erros 4xx num minuto (limiar Microsoft)."
+          summary: "Machine-speed burst from {{ $labels.ip }}"
+          description: "100+ distinct paths and 50+ 4xx errors in one minute (Microsoft threshold)."
 
   - name: artex-checkpoint
     interval: 1m
     rules:
-      - alert: ArtexCheckPointDetecao
+      - alert: ArtexCheckPointDetection
         expr: |
           sum by (src) (
             count_over_time({job="checkpoint"}
@@ -62,13 +62,13 @@ groups:
           severity: high
           artex: checkpoint
         annotations:
-          summary: "Check Point: deteção ARTEX (IPS, feed FBI ou rate limiting) de {{ $labels.src }}"
-          description: "Rever em Logs & Monitor: blade:IPS \"ARTEX\" / \"artex_fbi\" / \"ARTEX-burst-notify\"."
+          summary: "Check Point: ARTEX detection (IPS, FBI feed or rate limiting) from {{ $labels.src }}"
+          description: "Review in Logs & Monitor: blade:IPS \"ARTEX\" / \"artex_fbi\" / \"ARTEX-burst-notify\"."
 
   - name: artex-kubernetes
     interval: 1m
     rules:
-      - alert: ArtexShellRajadaPod
+      - alert: ArtexShellBurstPod
         expr: |
           count by (pod) (
             count by (pod, cmd) (
@@ -81,22 +81,22 @@ groups:
           severity: high
           artex: kubernetes
         annotations:
-          summary: "Pod {{ $labels.pod }}: processo web lançou 10+ comandos distintos em 5 min"
+          summary: "Pod {{ $labels.pod }}: web process spawned 10+ distinct commands in 5 min"
 
-      - alert: ArtexVarrimentoSegredosPod
+      - alert: ArtexSecretSweepPod
         expr: |
           count by (pod) (
-            count by (pod, ficheiro) (
+            count by (pod, file) (
               count_over_time({source="syscall"}
                 |= "ARTEX-K8S-03"
-                | regexp `pod=(?P<pod>\S+) ficheiro=(?P<ficheiro>\S+)` [10m])
+                | regexp `pod=(?P<pod>\S+) file=(?P<file>\S+)` [10m])
             )
           ) >= 3
         labels:
           severity: high
           artex: kubernetes
         annotations:
-          summary: "Pod {{ $labels.pod }}: leitura de 3+ ficheiros de segredos em 10 min"
+          summary: "Pod {{ $labels.pod }}: 3+ secret files read in 10 min"
 
       - alert: ArtexWebShellsPod
         expr: |
@@ -109,9 +109,9 @@ groups:
           severity: high
           artex: kubernetes
         annotations:
-          summary: "Pod {{ $labels.pod }}: 3+ scripts web escritos em 10 min (possíveis web shells)"
+          summary: "Pod {{ $labels.pod }}: 3+ web scripts written in 10 min (possible web shells)"
 
-      - alert: ArtexEventoCriticoPod
+      - alert: ArtexCriticalEventPod
         expr: |
           sum by (id, pod) (
             count_over_time({source="syscall"}
@@ -122,10 +122,10 @@ groups:
           severity: critical
           artex: kubernetes
         annotations:
-          summary: "{{ $labels.id }} no pod {{ $labels.pod }}"
-          description: "02 download sob processo web | 05 script escrito pela BD | 06 saída para webhook | 07 reverse shell."
+          summary: "{{ $labels.id }} in pod {{ $labels.pod }}"
+          description: "02 download under a web process | 05 script written by the DB | 06 egress to a webhook | 07 reverse shell."
 
-      - alert: ArtexVarrimentoSecretsK8s
+      - alert: ArtexSecretsSweepK8s
         expr: |
           count by (user) (
             count by (user, ns) (
@@ -139,5 +139,5 @@ groups:
           severity: warning
           artex: kubernetes
         annotations:
-          summary: "{{ $labels.user }} leu Secrets em 3+ namespaces em 10 min"
-          description: "Excluir controladores legítimos (cert-manager, operators) depois da primeira semana."
+          summary: "{{ $labels.user }} read Secrets in 3+ namespaces in 10 min"
+          description: "Exclude legitimate controllers (cert-manager, operators) after the first week."
