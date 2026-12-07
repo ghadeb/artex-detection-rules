@@ -5,7 +5,7 @@
 Rules, IOCs and procedures to detect the ARTEX attack framework. Sources: the FBI FLASH alert (13/11/2026),
 FBI public service announcement I-120526-PSA (05/12/2026), Microsoft's guidance (25/11/2026), CrowdStrike (VAPOR PANDA) and NebuSec (ArtexPot).
 
-**Everything starts in detection mode.** Move to blocking only after ~7 days without false positives.
+**Everything starts in detection mode.** Move to blocking at your own risk.
 
 ## Infographics
 
@@ -18,7 +18,7 @@ FBI public service announcement I-120526-PSA (05/12/2026), Microsoft's guidance 
 
 | Folder | System | How to apply |
 |---|---|---|
-| [`checkpoint/`](checkpoint/README.md) | Check Point R82 (Maestro): Snort IPS, IOC feed, rate limiting, Log Exporter | `checkpoint/README.md` |
+| [`checkpoint/`](checkpoint/README.md) | Check Point R82 — Maestro and standalone/ClusterXL: Snort IPS, IOC feed, rate limiting, Log Exporter | `checkpoint/README.md` |
 | [`cisco/`](cisco/README.md) | Cisco ASA 9.x and Cisco Secure Firewall (FTD/FMC, Snort 3) | `cisco/README.md` |
 | [`fortigate/`](fortigate/README.md) | FortiGate (FortiOS 7.x): custom IPS, threat feeds, DNS filter | `fortigate/README.md` |
 | [`snort/`](snort/README.md) | Snort 2.9 and Snort 3 | `snort/README.md` |

@@ -6,7 +6,7 @@
 #   - every rule has "content"; a single use of http_header per rule
 #   - $HTTP_PORTS is interpreted as 80 and 8080
 # Port 443 traffic is inspected only with inbound HTTPS Inspection enabled for the server.
-# Start with the "Detect" action in the profile; move to "Prevent" after 7 days without false positives.
+# Start with the "Detect" action in the profile; move to "Prevent" at your own risk.
 # User-agents can be changed by the attacker: treat them as supporting evidence.
 
 alert tcp any any -> any $HTTP_PORTS (msg:"ARTEX - user-agent artex- (HTTP)"; flow:established,to_server; content:"User-Agent|3a| artex-"; http_header; nocase; sid:9100001; rev:1;)
