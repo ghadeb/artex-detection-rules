@@ -1,0 +1,19 @@
+# ARTEX - regras Suricata 7 (comportamento). IoC de IPs/domínios: artex-iocs.rules (gerado).
+# SIDs 9100101-9100199. Variáveis usadas: $HOME_NET, $DC_SERVERS (ver README).
+
+# --- Reconhecimento: user-agents por omissão (alteráveis; evidência de apoio)
+alert http any any -> $HOME_NET any (msg:"ARTEX - user-agent artex-"; flow:established,to_server; http.user_agent; content:"artex-"; startswith; nocase; classtype:web-application-attack; sid:9100101; rev:1;)
+alert http any any -> $HOME_NET any (msg:"ARTEX - user-agent norma/"; flow:established,to_server; http.user_agent; content:"norma/"; startswith; nocase; classtype:web-application-attack; sid:9100102; rev:1;)
+
+# --- Acesso inicial: rajada de erros 4xx à velocidade de máquina (50 em 60 s para o mesmo cliente)
+alert http $HOME_NET any -> any any (msg:"ARTEX - rajada de respostas 4xx para o mesmo cliente"; flow:established,to_client; http.stat_code; content:"4"; startswith; detection_filter:track by_dst, count 50, seconds 60; classtype:web-application-attack; sid:9100103; rev:1;)
+
+# --- Roubo de credenciais: conteúdo de /etc/shadow devolvido numa resposta HTTP (web shell a ler segredos)
+alert http $HOME_NET any -> any any (msg:"ARTEX - conteudo tipo /etc/shadow numa resposta HTTP"; flow:established,to_client; http.response_body; content:"root|3a 24|"; pcre:"/(^|\n)root:\$[0-9a-z]{1,2}\$[^:\n]{4,}:/"; classtype:successful-admin; sid:9100104; rev:1;)
+alert http $HOME_NET any -> any any (msg:"ARTEX - chave privada numa resposta HTTP"; flow:established,to_client; http.response_body; content:"-----BEGIN "; content:"PRIVATE KEY-----"; within:24; classtype:successful-admin; sid:9100105; rev:1;)
+
+# --- Movimento lateral: DCSync (DRSUAPI DsGetNCChanges) a partir de uma máquina que não é DC
+alert dcerpc !$DC_SERVERS any -> $DC_SERVERS any (msg:"ARTEX - possivel DCSync (DRSUAPI DsGetNCChanges) de origem nao-DC"; flow:established,to_server; dcerpc.iface:e3514235-4b06-11d1-ab04-00c04fc2dcd2; dcerpc.opnum:3; classtype:credential-theft; sid:9100106; rev:1;)
+
+# --- Comando e controlo: túnel Chisel (handshake WebSocket com subprotocolo chisel)
+alert http $HOME_NET any -> any any (msg:"ARTEX - tunel Chisel (WebSocket chisel-v3)"; flow:established,to_server; http.header; content:"Sec-WebSocket-Protocol|3a 20|chisel-"; nocase; classtype:trojan-activity; sid:9100107; rev:1;)

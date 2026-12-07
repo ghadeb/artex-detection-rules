@@ -1,0 +1,27 @@
+# Valores Helm para o chart falcosecurity/falco com as regras ARTEX e envio para o Loki.
+# Uso:
+#   helm upgrade --install falco falcosecurity/falco -n falco --create-namespace \
+#     -f falco-values-artex.yaml --set-file 'customRules.artex-rules\.yaml=falco-artex-rules.yaml'
+# Se o Falco já estiver instalado, fundir estes valores com os existentes (helm get values falco -n falco).
+
+driver:
+  kind: modern_ebpf          # não exige módulo de kernel; preserva os kernels atuais dos nós
+
+# Os nós GPU/taints próprios precisam de tolerations para cobertura total
+tolerations:
+  - operator: Exists
+
+falco:
+  json_output: true
+  json_include_output_property: true
+  priority: warning
+
+customRules: {}              # preenchido por --set-file (ver acima)
+
+falcosidekick:
+  enabled: true
+  config:
+    loki:
+      hostport: "http://<LOKI_GATEWAY>.<NAMESPACE_LOKI>.svc:80"
+      minimumpriority: warning
+      extralabels: "k8s_ns_name,k8s_pod_name"

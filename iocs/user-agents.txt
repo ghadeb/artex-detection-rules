@@ -1,0 +1,3 @@
+# User-agents por omissão do ARTEX (alteráveis pelo atacante: evidência de apoio)
+artex-
+norma/

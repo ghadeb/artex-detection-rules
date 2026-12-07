@@ -1,0 +1,48 @@
+# ARTEX - restringir a saída dos pods expostos à Internet (lista de permissões)
+# Aplica-se só aos pods com a label  exposicao=internet  no namespace indicado.
+# Aplicar primeiro num namespace de teste. Rollback: kubectl delete -f este-ficheiro.
+# Notas:
+#  - NetworkPolicy não filtra por FQDN; para destinos externos por nome é preciso Cilium/Calico com políticas DNS.
+#  - Canal/Calico (por omissão no RKE2 do Rancher) aplica NetworkPolicy.
+#  - Confirmar a label do CoreDNS:  kubectl -n kube-system get pods --show-labels | grep -i dns
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: artex-egress-allowlist
+  namespace: <NAMESPACE_APLICACAO>
+spec:
+  podSelector:
+    matchLabels:
+      exposicao: internet
+  policyTypes:
+    - Egress
+  egress:
+    # DNS no cluster
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Serviços internos de que a aplicação depende (ex.: PostgreSQL partilhado)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: <NAMESPACE_BD>
+      ports:
+        - protocol: TCP
+          port: 5432
+    # Destinos externos estritamente necessários, por CIDR (ex.: API de um parceiro)
+    # - to:
+    #     - ipBlock:
+    #         cidr: <CIDR_EXTERNO>/32
+    #   ports:
+    #     - protocol: TCP
+    #       port: 443

@@ -1,0 +1,22 @@
+// Grafana Alloy - recetor syslog para o Log Exporter da Check Point
+// Na gestão: cp_log_export add name grafana-loki target-server <IP_ALLOY> target-port 1514 protocol tcp format syslog --apply-now
+// Exponha a porta 1514/TCP do Alloy (Service LoadBalancer/NodePort) só para o IP da gestão/Log Server.
+// Confirme na versão instalada do Alloy que o atributo syslog_format existe; se não existir, retire-o
+// (o valor por omissão é RFC 5424).
+
+loki.source.syslog "checkpoint" {
+  listener {
+    address       = "0.0.0.0:1514"
+    protocol      = "tcp"
+    syslog_format = "rfc5424"
+    labels        = { job = "checkpoint" }
+  }
+  forward_to = [loki.write.default.receiver]
+}
+
+// Reutilize o loki.write que já existe na sua configuração. Se não existir:
+// loki.write "default" {
+//   endpoint {
+//     url = "http://<LOKI_GATEWAY>.<NAMESPACE_LOKI>.svc/loki/api/v1/push"
+//   }
+// }

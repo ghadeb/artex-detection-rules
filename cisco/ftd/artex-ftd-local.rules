@@ -1,0 +1,12 @@
+# ARTEX - regras Snort 3 para Cisco Secure Firewall (FTD) via FMC, como regras locais.
+# SIDs 1910301-1910399 (o FMC exige SID >= 1000000 nas regras locais).
+
+alert http $EXTERNAL_NET any -> $HOME_NET any ( msg:"ARTEX - user-agent artex-"; flow:established,to_server; http_header:field user-agent; content:"artex-",depth 6,nocase; classtype:web-application-attack; sid:1910301; rev:1; )
+alert http $EXTERNAL_NET any -> $HOME_NET any ( msg:"ARTEX - user-agent norma/"; flow:established,to_server; http_header:field user-agent; content:"norma/",depth 6,nocase; classtype:web-application-attack; sid:1910302; rev:1; )
+
+alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - rajada de respostas 4xx para o mesmo cliente"; flow:established,to_client; http_stat_code; content:"4",depth 1; detection_filter:track by_dst, count 50, seconds 60; classtype:web-application-attack; sid:1910303; rev:1; )
+
+alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - conteudo tipo /etc/shadow numa resposta HTTP"; flow:established,to_client; file_data; content:"root|3a 24|"; pcre:"/(^|\n)root:\$[0-9a-z]{1,2}\$[^:\n]{4,}:/"; classtype:successful-admin; sid:1910304; rev:1; )
+alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - chave privada numa resposta HTTP"; flow:established,to_client; file_data; content:"-----BEGIN "; content:"PRIVATE KEY-----",within 24; classtype:successful-admin; sid:1910305; rev:1; )
+
+alert http $HOME_NET any -> $EXTERNAL_NET any ( msg:"ARTEX - tunel Chisel (WebSocket chisel-v3)"; flow:established,to_server; http_header:field sec-websocket-protocol; content:"chisel-",depth 7,nocase; classtype:trojan-activity; sid:1910307; rev:1; )

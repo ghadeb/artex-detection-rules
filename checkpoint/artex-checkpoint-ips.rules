@@ -1,0 +1,15 @@
+# ARTEX - assinaturas para IPS (Check Point R82, importacao Snort 2.9)
+# Importar em SmartConsole > Security Policies > Threat Prevention >
+#   Custom Policy Tools > IPS Protections > Actions > Snort Protections > Import Snort rules
+# Limitacoes R82 respeitadas (Threat Prevention Admin Guide, pp. 175-179):
+#   - porta de origem apenas "any"; porta de destino explicita (nunca "any")
+#   - cada regra tem "content"; um unico uso de http_header por regra
+#   - $HTTP_PORTS e interpretado como 80 e 8080
+# Trafego 443 so e inspecionado com HTTPS Inspection (inbound) ativo para o servidor.
+# Comecar com a acao "Detect" no perfil; passar a "Prevent" apos 7 dias sem falsos positivos.
+# Os user-agents sao alteraveis pelo atacante: tratar como evidencia de apoio.
+
+alert tcp any any -> any $HTTP_PORTS (msg:"ARTEX - user-agent artex- (HTTP)"; flow:established,to_server; content:"User-Agent|3a| artex-"; http_header; nocase; sid:9100001; rev:1;)
+alert tcp any any -> any 443 (msg:"ARTEX - user-agent artex- (HTTPS inspecionado)"; flow:established,to_server; content:"User-Agent|3a| artex-"; http_header; nocase; sid:9100002; rev:1;)
+alert tcp any any -> any $HTTP_PORTS (msg:"ARTEX - user-agent norma/ (HTTP)"; flow:established,to_server; content:"User-Agent|3a| norma/"; http_header; nocase; sid:9100003; rev:1;)
+alert tcp any any -> any 443 (msg:"ARTEX - user-agent norma/ (HTTPS inspecionado)"; flow:established,to_server; content:"User-Agent|3a| norma/"; http_header; nocase; sid:9100004; rev:1;)

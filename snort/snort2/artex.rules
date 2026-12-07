@@ -1,0 +1,12 @@
+# ARTEX - regras Snort 2.9 (comportamento). IoC de IPs/domínios: artex-iocs.rules (gerado).
+# SIDs 9100201-9100299. Requer o preprocessador http_inspect com extended_response_inspection.
+
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"ARTEX - user-agent artex-"; flow:established,to_server; content:"User-Agent|3a| artex-"; http_header; nocase; classtype:web-application-attack; sid:9100201; rev:1;)
+alert tcp $EXTERNAL_NET any -> $HTTP_SERVERS $HTTP_PORTS (msg:"ARTEX - user-agent norma/"; flow:established,to_server; content:"User-Agent|3a| norma/"; http_header; nocase; classtype:web-application-attack; sid:9100202; rev:1;)
+
+alert tcp $HTTP_SERVERS $HTTP_PORTS -> $EXTERNAL_NET any (msg:"ARTEX - rajada de respostas 4xx para o mesmo cliente"; flow:established,to_client; content:"4"; http_stat_code; depth:1; detection_filter:track by_dst, count 50, seconds 60; classtype:web-application-attack; sid:9100203; rev:1;)
+
+alert tcp $HTTP_SERVERS $HTTP_PORTS -> $EXTERNAL_NET any (msg:"ARTEX - conteudo tipo /etc/shadow numa resposta HTTP"; flow:established,to_client; file_data; content:"root|3a 24|"; pcre:"/(^|\n)root:\$[0-9a-z]{1,2}\$[^:\n]{4,}:/"; classtype:successful-admin; sid:9100204; rev:1;)
+alert tcp $HTTP_SERVERS $HTTP_PORTS -> $EXTERNAL_NET any (msg:"ARTEX - chave privada numa resposta HTTP"; flow:established,to_client; file_data; content:"-----BEGIN "; content:"PRIVATE KEY-----"; within:24; classtype:successful-admin; sid:9100205; rev:1;)
+
+alert tcp $HOME_NET any -> $EXTERNAL_NET $HTTP_PORTS (msg:"ARTEX - tunel Chisel (WebSocket chisel-v3)"; flow:established,to_server; content:"Sec-WebSocket-Protocol|3a| chisel-"; http_header; nocase; classtype:trojan-activity; sid:9100207; rev:1;)

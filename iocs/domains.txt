@@ -1,0 +1,17 @@
+# Serviços de webhook / partilha / OAST usados pelo ARTEX para receber scripts e devolver resultados.
+# São serviços legítimos de dupla utilização: usar para DETEÇÃO e para bloqueio de saída de servidores,
+# não para bloquear utilizadores sem avaliar o impacto.
+webhook.site
+pipedream.net
+requestcatcher.com
+transfer.sh
+file.io
+ngrok-free.app
+ngrok.io
+interact.sh
+oast.fun
+oast.pro
+oast.live
+oast.site
+oast.online
+oast.me

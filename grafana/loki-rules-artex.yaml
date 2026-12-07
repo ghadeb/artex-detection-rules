@@ -1,0 +1,143 @@
+# ARTEX - regras de alerta para o Loki ruler (formato Prometheus).
+# Também podem ser importadas como alert rules geridas pelo Grafana (Alerting > Import), com a datasource Loki.
+#
+# AJUSTAR OS SELETORES ao seu ambiente antes de carregar:
+#   ingress : {container=~".*ingress-nginx.*"}   formato de log por omissão do ingress-nginx
+#   falco   : {source="syscall"}                 labels enviadas pelo falcosidekick
+#   cp      : {job="checkpoint"}                 recetor syslog do Alloy (alloy-checkpoint-syslog.alloy)
+#   audit   : {job="kube-audit"}                 logs de auditoria do kube-apiserver em JSON
+# Os limiares seguem o guia da Microsoft de 25/11/2026 e são pontos de partida.
+# Se o tráfego chegar ao ingress por NAT ou proxy, o <ip> passa a ser o do proxy: usar o X-Forwarded-For.
+
+groups:
+  - name: artex-ingress
+    interval: 1m
+    rules:
+      - alert: ArtexUserAgentIngress
+        expr: |
+          sum by (ip) (
+            count_over_time({container=~".*ingress-nginx.*"}
+              |~ `(?i)"(artex-|norma/)[^"]*"`
+              | pattern `<ip> - <_>` [5m])
+          ) > 0
+        labels:
+          severity: warning
+          artex: ingress
+        annotations:
+          summary: "User-agent por omissão do ARTEX vindo de {{ $labels.ip }}"
+          description: "Pedidos com user-agent artex-/norma/. O atacante pode mudá-lo: cruzar com ArtexRajadaWeb."
+
+      - alert: ArtexRajadaWeb
+        expr: |
+          count by (ip) (
+            count by (ip, path) (
+              count_over_time({container=~".*ingress-nginx.*"}
+                | pattern `<ip> - <_> [<_>] "<_> <path> <_>" <status> <_>` [1m])
+            )
+          ) >= 100
+          and on (ip)
+          sum by (ip) (
+            count_over_time({container=~".*ingress-nginx.*"}
+              | pattern `<ip> - <_> [<_>] "<_> <path> <_>" <status> <_>`
+              | status =~ "4.." [1m])
+          ) >= 50
+        labels:
+          severity: warning
+          artex: ingress
+        annotations:
+          summary: "Rajada à velocidade de máquina a partir de {{ $labels.ip }}"
+          description: "100+ caminhos distintos e 50+ erros 4xx num minuto (limiar Microsoft)."
+
+  - name: artex-checkpoint
+    interval: 1m
+    rules:
+      - alert: ArtexCheckPointDetecao
+        expr: |
+          sum by (src) (
+            count_over_time({job="checkpoint"}
+              |~ `ARTEX|artex_fbi`
+              | regexp `src:"(?P<src>[^"]+)"` [5m])
+          ) > 0
+        labels:
+          severity: high
+          artex: checkpoint
+        annotations:
+          summary: "Check Point: deteção ARTEX (IPS, feed FBI ou rate limiting) de {{ $labels.src }}"
+          description: "Rever em Logs & Monitor: blade:IPS \"ARTEX\" / \"artex_fbi\" / \"ARTEX-burst-notify\"."
+
+  - name: artex-kubernetes
+    interval: 1m
+    rules:
+      - alert: ArtexShellRajadaPod
+        expr: |
+          count by (pod) (
+            count by (pod, cmd) (
+              count_over_time({source="syscall"}
+                |= "ARTEX-K8S-01"
+                | regexp `pod=(?P<pod>\S+) cmd=(?P<cmd>.*) img=` [5m])
+            )
+          ) >= 10
+        labels:
+          severity: high
+          artex: kubernetes
+        annotations:
+          summary: "Pod {{ $labels.pod }}: processo web lançou 10+ comandos distintos em 5 min"
+
+      - alert: ArtexVarrimentoSegredosPod
+        expr: |
+          count by (pod) (
+            count by (pod, ficheiro) (
+              count_over_time({source="syscall"}
+                |= "ARTEX-K8S-03"
+                | regexp `pod=(?P<pod>\S+) ficheiro=(?P<ficheiro>\S+)` [10m])
+            )
+          ) >= 3
+        labels:
+          severity: high
+          artex: kubernetes
+        annotations:
+          summary: "Pod {{ $labels.pod }}: leitura de 3+ ficheiros de segredos em 10 min"
+
+      - alert: ArtexWebShellsPod
+        expr: |
+          sum by (pod) (
+            count_over_time({source="syscall"}
+              |= "ARTEX-K8S-04"
+              | regexp `pod=(?P<pod>\S+)` [10m])
+          ) >= 3
+        labels:
+          severity: high
+          artex: kubernetes
+        annotations:
+          summary: "Pod {{ $labels.pod }}: 3+ scripts web escritos em 10 min (possíveis web shells)"
+
+      - alert: ArtexEventoCriticoPod
+        expr: |
+          sum by (id, pod) (
+            count_over_time({source="syscall"}
+              |~ "ARTEX-K8S-0[2567]"
+              | regexp `(?P<id>ARTEX-K8S-0[2567]) .*pod=(?P<pod>\S+)` [5m])
+          ) > 0
+        labels:
+          severity: critical
+          artex: kubernetes
+        annotations:
+          summary: "{{ $labels.id }} no pod {{ $labels.pod }}"
+          description: "02 download sob processo web | 05 script escrito pela BD | 06 saída para webhook | 07 reverse shell."
+
+      - alert: ArtexVarrimentoSecretsK8s
+        expr: |
+          count by (user) (
+            count by (user, ns) (
+              count_over_time({job="kube-audit"}
+                | json user="user.username", ns="objectRef.namespace", res="objectRef.resource", verb="verb"
+                | res = "secrets"
+                | verb =~ "get|list" [10m])
+            )
+          ) >= 3
+        labels:
+          severity: warning
+          artex: kubernetes
+        annotations:
+          summary: "{{ $labels.user }} leu Secrets em 3+ namespaces em 10 min"
+          description: "Excluir controladores legítimos (cert-manager, operators) depois da primeira semana."
